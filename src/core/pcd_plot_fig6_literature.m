@@ -327,7 +327,7 @@ if ~isfinite(v)
     v = target_from_params_txt(rundir);
 end
 if ~isfinite(v)
-    v = 2;  % 与 pcd_prefs / 界面默认一致，不是 3/4
+    v = 2;  % 与 pcd_fus_params 默认一致，不是 3/4
 end
 end
 

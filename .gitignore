@@ -3,8 +3,7 @@
 Thumbs.db
 desktop.ini
 
-# ── 云盘同步临时文件（仓库放在 BaiduSyncdisk 下时生成）─────────────────
-# 形如 pfc_version.m.baiduyun.uploading.cfg，随同步状态出现/消失，不入库。
+# ── 云盘同步临时文件（仓库放在同步盘下时生成）────────────────────────
 *.baiduyun.*
 
 # ── MATLAB 编辑器临时产物 ────────────────────────────────────────────
@@ -15,13 +14,6 @@ desktop.ini
 *.autosave
 slprj/
 
-# ── 构建产物 ─────────────────────────────────────────────────────────
-# build/ 全是可再生的临时产物：安装包走 GitHub Release 附件分发，不进仓库。
-# 发布清单 update.json 放在仓库根目录（目标机按 raw 链接取它）。
-build/
-PCD_Installer*.exe
-PFC_Installer*.exe
-
 # ── 实验数据 ─────────────────────────────────────────────────────────
 # .mat 体积大且含动物 ID；频谱/图片/表格导出同样不入库
 data/
@@ -30,10 +22,6 @@ data/
 *.png
 *.jpg
 *.jpeg
-# 若某天需要给文档配图，在这里加一行例外，例如：!docs/*.png
-!resources/
-!resources/pcd_icon.png
-!resources/pcd.ico
 
 # ── 厂商手册 / 论文 PDF（版权，体积大）────────────────────────────────
 *.pdf
@@ -41,15 +29,11 @@ data/
 manuals/
 vendor-docs/
 
-# ── 本机配置（每台机器的仪器地址/更新源不同，不入库）─────────────────
+# ── 本机配置（每台机器的仪器地址不同，不入库）─────────────────────────
 rigol_config.ini
-pfc_update.ini
-pcd_update.ini
 
 # ── 编辑器 / IDE ─────────────────────────────────────────────────────
 .vscode/
 .cursor/
 .codebuddy/
-# 浏览器调试（预览 web/ 前端）留下的快照与日志
-.playwright-cli/
 *.code-workspace

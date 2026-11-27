@@ -4,10 +4,11 @@ function result = pcd_run_experiment(mode, ui)
 %  'open_mb' 阶段3：有微泡开环（输液泵已在跑，不等待注射）
 %  'feedback'/'during' 阶段4：基线 + 闭环（同样假定泵已在输液）
 %  文献映射（Chien BME Front 2022）：2=PCDcontrol/NoMB；假超声dummy在4基线（有微泡、~18 mVpp/0.2 MPa），不是2；本文无开环治疗组，3为实验室对照。
-%  阶段4默认控 2f±20 kHz 窗求和（Fig.6 蓝线，3 MHz 不是 4.5）；峰/底在界面可选。
-% ui 为 UI 适配层（实现见 pcd_ui_html，约定接口见 pcd_ui_check）；本函数与界面无关。
+%  阶段4默认控 2f±20 kHz 窗求和（Fig.6 蓝线，3 MHz 不是 4.5）；峰/底可由参数指定。
+% ui 为输出适配层（命令行实现见 pcd_cli，约定接口见 pcd_adapter_check）；
+% 本函数与输出方式无关，采集数据始终完整落盘。
 global pcd_abort fgen
-ui = pcd_ui_check(ui);
+ui = pcd_adapter_check(ui);
 cfg = rigol_instr_config();
 p = ui.params();
 metric = pcd_ctrl_metric(p);   % 默认 2f 窗求和（Fig.6 蓝线）；可选峰/底

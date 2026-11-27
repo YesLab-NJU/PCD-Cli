@@ -1,7 +1,7 @@
 function p = pcd_fus_params(S)
 %PCD_FUS_PARAMS 由「原始参数结构体」校验并推导 FUS 参数（唯一的参数规则出处）。
 %
-% 网页界面（web/index.html）与 GUIDE 界面都走这里，保证两边行为一致。
+% 命令行入口 pcd_cli 与所有算法调用都走这里，保证参数规则只有一处。
 % 输入 S 字段（缺省则用默认值）：
 %   freq_mhz volt_mVpp amp_gain prf_hz n_cycle cav_pct duration_s npts target_db max_mVpp base_mVpp vstep_mVpp ctrl_metric mb_load_s studyID
 %

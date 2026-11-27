@@ -1,8 +1,9 @@
 function pcd_oneshot(ui)
-%PCD_ONESHOT 开环发一帧：CH1/CH2 时域+频谱上屏，写入本次目录（raw.mat + 图）。界面无关。
-% ui 为 UI 适配层（实现见 pcd_ui_html，约定接口见 pcd_ui_check）；本函数与界面无关。
+%PCD_ONESHOT 开环发一帧：CH1/CH2 时域+频谱输出，写入本次目录（raw.mat + 图）。
+% ui 为输出适配层（命令行实现见 pcd_cli，约定接口见 pcd_adapter_check）；
+% 本函数与输出方式无关，采集数据始终完整落盘。
 global fgen %#ok<GVMIS>
-ui = pcd_ui_check(ui);
+ui = pcd_adapter_check(ui);
 
 S = ui.raw();
 [freq, volt] = ui.debugfv();

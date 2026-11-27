@@ -26,7 +26,7 @@ switch lower(cmd)
         if pcd_scope_labels().manual
             error('pcd:awg:manual', ...
                 ['当前是手动信号源：电脑不连接发生器，也不改它的电压。\n' ...
-                 '请在发生器面板上设置，或把主界面的信号源改回「电脑控制 DG2052」。']);
+                 '请在发生器面板上设置，或把 rigol_config.ini 的 awg_mode 改回 computer。']);
         end
         pcd_visa_state.fgen = reuse_visadev(pcd_visa_state.fgen, ...
             rigol_instr_config().awg_visa);
@@ -55,7 +55,7 @@ switch lower(cmd)
     case 'try_busy'
         fig = [];
         if ~isempty(varargin), fig = varargin{1}; end
-        % 旧窗口已经删了、循环还卡在 visadev 上：锁没有合法主人，允许新界面接手，
+        % 旧会话主人已经释放、循环还卡在 visadev 上：锁没有合法主人，允许新会话接手，
         % 同时 gen+1 让旧循环的 token 立刻失效，避免两路抢同一台示波器。
         if pcd_visa_state.busy && ~owner_alive()
             pcd_visa_state.busy = false;
@@ -236,7 +236,7 @@ end
 addr = strtrim(char(string(addr)));
 if isempty(addr)
     error('pcd_visa:noAddr', ...
-        ['尚未配置仪器地址。\n请在界面点「仪器设置 → 扫描仪器」后保存。\n配置文件：%s'], ...
+        ['尚未配置仪器地址。\n请先运行 pcd_cli config --auto 扫描并保存。\n配置文件：%s'], ...
         rigol_instr_config('file'));
 end
 cands = visa_candidates(addr);
@@ -268,7 +268,7 @@ if ~isempty(lastErr)
     rethrow(lastErr);
 end
 error('pcd_visa:open', ...
-    ['无法打开 %s\n请在界面「仪器设置」中确认 VISA 地址（配置文件：%s）'], ...
+    ['无法打开 %s\n请用 pcd_cli config --auto 重新扫描，或检查配置文件：%s'], ...
     addr, rigol_instr_config('file'));
 end
 

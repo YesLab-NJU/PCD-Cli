@@ -14,7 +14,6 @@ if np < 1 || ~(isfinite(fs) && fs > 0)
 end
 k = pick_rep_pulse(S, np);   % 代表帧：维持段 SNR 中位数，避免末发碰巧偏低
 f_max = fft_cap(fs, f0);
-emi_col = [0.769 0.639 0.353];
 ch1_col = [0.10 0.35 0.75];
 ch2_col = [0.80 0.25 0.15];
 [txLab, pcdLab] = plot_ch_names(S);
@@ -22,13 +21,13 @@ ch2_col = [0.80 0.25 0.15];
 if ~isempty(tx)
     try_plot(fullfile(rundir, 'fft_ch1.png'), @(fig) plot_fft_ch1(fig, tx(min(k, size(tx,1)), :), fs, f0, f_max, ch1_col, k, txLab));
     if np >= 8
-        try_plot(fullfile(rundir, 'fft_ch1_mean.png'), @(fig) plot_fft_mean(fig, tx, fs, f0, f_max, ch1_col, [], [txLab ' 回读']));
+        try_plot(fullfile(rundir, 'fft_ch1_mean.png'), @(fig) plot_fft_mean(fig, tx, fs, f0, f_max, ch1_col, [txLab ' 回读']));
     end
 end
 if ~isempty(pcd)
-    try_plot(fullfile(rundir, 'fft_ch2.png'), @(fig) plot_fft_ch2(fig, pcd(min(k, size(pcd,1)), :), fs, f0, f_max, ch2_col, emi_col, k, pcdLab));
+    try_plot(fullfile(rundir, 'fft_ch2.png'), @(fig) plot_fft_ch2(fig, pcd(min(k, size(pcd,1)), :), fs, f0, f_max, ch2_col, k, pcdLab));
     if np >= 8
-        try_plot(fullfile(rundir, 'fft_ch2_mean.png'), @(fig) plot_fft_mean(fig, pcd, fs, f0, f_max, ch2_col, emi_col, [pcdLab ' PCD']));
+        try_plot(fullfile(rundir, 'fft_ch2_mean.png'), @(fig) plot_fft_mean(fig, pcd, fs, f0, f_max, ch2_col, [pcdLab ' PCD']));
     end
 end
 try_plot(fullfile(rundir, 'time_ch1_ch2.png'), @(fig) plot_time(fig, tx, pcd, fs, f0, k, ch1_col, ch2_col, txLab, pcdLab));
@@ -37,7 +36,7 @@ if isfield(S, 'n_good') && isnumeric(S.n_good) && isscalar(S.n_good) && isfinite
     n_good = max(n_good, double(S.n_good));
 end
 if n_good > 1
-    try_plot(fullfile(rundir, 'pulse_sc_ic.png'), @(fig) plot_pulse(fig, S, tx, pcd, fs, f0, emi_col, rundir));
+    try_plot(fullfile(rundir, 'pulse_sc_ic.png'), @(fig) plot_pulse(fig, S, tx, pcd, fs, f0, rundir));
     % 逐点电压/SC/IC，不做 5 帧平均。pulse_sc_ic.png 才有平均线。
     try
         pcd_plot_fig6_literature(rundir);
@@ -97,7 +96,7 @@ snr = 20 * log10(max(seg, realmin));
 k = i0 + ii - 1;
 end
 
-function plot_fft_mean(fig, mat, fs, f0, f_max, col, emi_col, who)
+function plot_fft_mean(fig, mat, fs, f0, f_max, col, who)
 np = size(mat, 1);
 Ysum = [];
 F = [];
@@ -126,13 +125,6 @@ if isfinite(f0) && f0 > 0
         yl = ylim(ax);
         text(ax, 2 * f0, yl(2), sprintf('2f=%.2f', 2 * f0), 'FontSize', 9, ...
             'HorizontalAlignment', 'center', 'VerticalAlignment', 'top', 'FontWeight', 'bold');
-    end
-end
-if ~isempty(emi_col)
-    for e = [2.85 4.18]
-        if e <= f_max
-            xline(ax, e, '--', 'Color', emi_col, 'LineWidth', 0.9);
-        end
     end
 end
 grid(ax, 'on');
@@ -183,8 +175,8 @@ else
 end
 end
 
-function plot_fft_ch2(fig, y, fs, f0, f_max, col, emi_col, k, pcdLab)
-if nargin < 9 || isempty(pcdLab)
+function plot_fft_ch2(fig, y, fs, f0, f_max, col, k, pcdLab)
+if nargin < 8 || isempty(pcdLab)
     pcdLab = 'CH2';
 end
 [F, ~, db] = pcd_spectrum(y, fs);
@@ -209,15 +201,6 @@ if isfinite(f0) && f0 > 0
         text(ax, 2 * f0, yl(2), sprintf('2f=%.2f', 2 * f0), 'FontSize', 9, ...
             'HorizontalAlignment', 'center', 'VerticalAlignment', 'top', ...
             'Color', [0.15 0.15 0.15], 'FontWeight', 'bold');
-    end
-end
-for e = [2.85 4.18]
-    if e <= f_max
-        xline(ax, e, '--', 'Color', emi_col, 'LineWidth', 0.9);
-        yl = ylim(ax);
-        text(ax, e, yl(1), ' 干扰', 'FontSize', 8, 'Color', emi_col, ...
-            'HorizontalAlignment', 'left', 'VerticalAlignment', 'bottom', ...
-            'Rotation', 90);
     end
 end
 grid(ax, 'on');
@@ -263,8 +246,8 @@ if ~isempty(pcd)
 end
 end
 
-function plot_pulse(fig, S, tx, pcd, fs, f0, emi_col, rundir) %#ok<INUSD>
-if nargin < 8
+function plot_pulse(fig, S, tx, pcd, fs, f0, rundir)
+if nargin < 7
     rundir = '';
 end
 % 电压 / SC / IC。不画峰/底。横轴是采集墙钟。
@@ -549,7 +532,7 @@ if ~isfinite(v)
     v = target_from_params_txt(rundir);
 end
 if ~isfinite(v)
-    v = 2;  % 与 pcd_prefs 默认一致，不是 3/4
+    v = 2;  % 与 pcd_fus_params 默认一致，不是 3/4
 end
 end
 

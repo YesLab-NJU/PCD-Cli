@@ -1,15 +1,11 @@
 function root = pcd_root()
-%PCD_ROOT 返回本项目"可写工作根目录"，兼容源码调试与打包成 exe 两种运行方式。
+%PCD_ROOT 返回本项目的可写工作根目录。
 %
-%   源码运行：返回本文件所在目录（项目根），行为与以前一致。
-%   编译打包：返回用户可写目录，优先级如下
-%       1) 环境变量 PCD_HOME（兼容旧名 PFC_HOME）
-%       2) Windows: %LOCALAPPDATA%\PCD（若只有旧的 PFC 目录会自动沿用）
-%       3) ~/.pcd（若只有旧的 ~/.pfc 会自动沿用）
-%       4) tempdir/PCD
+% 优先取环境变量 PCD_HOME（兼容旧名 PFC_HOME），便于边缘设备把配置和数据
+% 指到固定磁盘；未设置时返回本文件所在目录（项目根）。
 %
-% 参数存档（pcd_prefs.mat）、默认数据目录（data/）、仪器配置（rigol_config.ini）
-% 都放在该目录下，避免编译后写入只读的 MCR 临时目录导致丢失。
+% 仪器配置（rigol_config.ini）与默认数据目录（data/）都放在该目录下。
+% 保留旧目录迁移逻辑，是为了让已有实验室机器的配置不丢失。
 persistent cached
 if ~isempty(cached)
     root = cached;

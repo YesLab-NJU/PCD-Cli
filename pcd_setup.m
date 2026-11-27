@@ -3,17 +3,14 @@ function root = pcd_setup()
 %
 %   root = pcd_setup();
 %
-% 目录结构：
-%   src/ui    界面层（uifigure 宿主、UI 适配层、配色、对话框）
-%   src/core  业务逻辑（参数、采集/闭环流程、信号处理、存盘）
-%   src/io    仪器与配置（VISA、参数存档、检查更新）
+% 目录结构（无前端，只有后端与命令行入口）：
+%   src/core  参数校验、采集/闭环流程、信号处理、存盘与作图
+%   src/io    仪器会话、VISA 锁、通道标签、接线说明
 %   rigol     RIGOL DHO814 / DG2052 驱动
-%   tools     构建与发布脚本（不参与运行）
-%   tests     不依赖硬件的自检
-%   web       界面前端静态资源（HTML/CSS/JS）
+%   tests     不接仪器的采集链自检
 %
-% 开发时一般不用手动调用：直接从项目根运行 pcd_app 即可，它会自动调用本函数。
-% 从 tools/ 或 rigol/ 里启动脚本前，先在项目根跑一次 pcd_setup。
+% pcd_cli 每次启动都会调用本函数；从 MATLAB 直接调算法函数时，
+% 先在新会话里跑一次 pcd_setup 即可。
 root = fileparts(mfilename('fullpath'));
 if isempty(root)
     root = pwd;

@@ -23,7 +23,18 @@ if pk >= 0.90 * lvl
     return
 end
 if pk >= 0.85 * lvl
-    nflat = nnz(abs(x) >= 0.98 * pk);
-    tf = nflat >= max(30, 0.0005 * numel(x));
+    % 平顶检测：只看「贴近峰值的一整段是否几乎恒定」。
+    % 旧写法只数点数，1.5 MHz 正弦在 31.25 MSa/s 下每周期都有约 13% 的采样点
+    % 落在 0.98×峰值以上，192 个周期累计几百个点，于是 87.5% 满格的正常正弦
+    % 被误判成削顶、整帧丢弃（自检里 7.0 mV / 8 mV 满格这一项就会失败）。
+    % 真削顶是运放/ADC 被钉在rail上，平台内幅度几乎不变；分别看正负两侧。
+    need = max(30, 0.0005 * numel(x));
+    for sgn = [1 -1]
+        vals = x(sgn * x >= 0.98 * pk);
+        if numel(vals) >= need && (max(vals) - min(vals)) <= 0.005 * pk
+            tf = true;
+            return
+        end
+    end
 end
 end

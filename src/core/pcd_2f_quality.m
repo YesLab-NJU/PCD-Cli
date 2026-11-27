@@ -40,8 +40,8 @@ if real2
     Q.note = sprintf('2f=%.2f MHz（二次谐波） SNR %.1f  真峰', f2, Q.snr2);
 elseif emi
     Q.flag = 'emi';
-    % 黄线是 2.85 MHz 电磁干扰，不是 2f。2f 在 2*f0（1.5 MHz → 3.0 MHz）。
-    Q.note = sprintf('2f 在 %.2f MHz  SNR %.1f；黄线 2.85 MHz 是电磁干扰 SNR %.1f（干扰比二次谐波强，不是空化）', ...
+    % 2.85 MHz 是电磁干扰，不是 2f；2f 在 2*f0（1.5 MHz → 3.0 MHz）。
+    Q.note = sprintf('2f 在 %.2f MHz  SNR %.1f；2.85 MHz 干扰 SNR %.1f 更强，不是空化', ...
         f2, Q.snr2, Q.snr_emi285);
 else
     Q.flag = 'noise';
