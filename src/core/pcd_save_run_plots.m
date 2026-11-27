@@ -478,7 +478,7 @@ function [tx, pcd, fs, f0] = waves_from(S)
 fs = pick_num(S, {'realFs'});
 f0 = pick_num(S, {'freq_MHz', 'freq_mhz'});
 if ~isfinite(f0) && isfield(S, 'params') && isstruct(S.params)
-    f0 = pick_num(S.params, {'freq_mhz', 'dbg_freq'});
+    f0 = pick_num(S.params, {'freq_mhz'});
 end
 if ~isfinite(fs) && isfield(S, 'params') && isstruct(S.params)
     fs = pick_num(S.params, {'realFs', 'fs_target'});

@@ -5,7 +5,7 @@ function row = pcd_fitrow(x, n)
 % 可能和上一帧不同。直接 datamat(k,:) = ch 会因「赋值维度不一致」当场报错、
 % 把整轮实验或调试打断，所以采集路径一律先过这里。
 %
-% pcd_run_experiment（闭环/开环）与 pcd_oneshot（单次采集）共用同一套整形规则，
+% pcd_run_experiment 的每一帧共用同一套整形规则，
 % 保证两种模式下存出来的 datamat / txmat 列宽一致。
 x = x(:).';
 if isempty(x)

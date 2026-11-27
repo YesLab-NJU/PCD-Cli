@@ -87,22 +87,11 @@ pcd_cli config --show
 pcd_cli config --auto
 pcd_cli config --file
 
-% 3) 开环单次采集：发一帧、收一帧，写 raw.mat 与分析图
-pcd_cli oneshot --freq 1.5 --volt 100 --prf 100 --ncycle 1000 --npts 100000
-
-% 4) 闭环实验（阶段4）：假超声基线 + 2f 反馈调压
-pcd_cli run --mode feedback --freq 1.5 --volt 100 --prf 100 --duration 30 ...
+% 3) 成品闭环实验：假超声基线 + 2f 反馈调压
+pcd_cli run --freq 1.5 --volt 100 --prf 100 --duration 30 ...
             --base 100 --max 120 --step 5 --target 2 --iclimit 1 ...
             --ctrl 2f_window_sum --gain 40 --study mouse01 --out data/mouse01_run
 ```
-
-`--mode` 可选：
-
-| 值 | 含义 |
-|----|------|
-| `before` | 阶段2：无微泡，猝发，CH1+CH2 |
-| `open_mb` | 阶段3：有微泡开环（输液泵已在跑，不等待注射） |
-| `feedback` / `during` | 阶段4：基线 + 闭环（同样假定泵已在输液） |
 
 常用参数（`--ncycle` 与 `--cav` 二选一，同时给以 `--ncycle` 为准）：
 
@@ -119,11 +108,11 @@ pcd_cli run --mode feedback --freq 1.5 --volt 100 --prf 100 --duration 30 ...
 | `--mb` | 上微泡后等待秒数 |
 | `--study` / `--out` | 实验编号 / 保存目录（默认 `<工作根>/data`） |
 
-安全约定：电压单位一律是 mVpp；频率/电压/PRF/时长缺失或非法时直接报错，**绝不静默兜底成默认值**，避免误开射频。手动信号源（`rigol_config.ini` 里 `awg_mode=manual`）只支持采集，不做闭环。
+安全约定：电压单位一律是 mVpp；频率/电压/PRF/时长缺失或非法时直接报错，**绝不静默兜底成默认值**，避免误开射频。手动信号源（`rigol_config.ini` 里 `awg_mode=manual`）不支持闭环，入口会直接拒绝。
 
 ### 保存的数据
 
-每一轮（含 oneshot）写成一个目录，raw 与分析图放在一起，便于日后复核与作图：
+每一轮闭环实验写成一个目录，raw 与分析图放在一起，便于日后复核与作图：
 
 ```
 data/<study>_YYYYMMDD_HHMMSS/

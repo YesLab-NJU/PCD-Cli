@@ -108,10 +108,10 @@ S.RampIC = [0.5; 0.6];
 S.n_good = 2;
 S.n_expect = 2;
 S.npts = nn;
-S.params = pcd_save_params('open_mb', struct('freq_mhz', 1.5, 'volt_mVpp', 20, ...
+S.params = pcd_save_params('feedback', struct('freq_mhz', 1.5, 'volt_mVpp', 20, ...
     'prf_hz', 1, 'n_cycle', 100, 'npts', nn, 'realFs', fs));
 try
-    rundir = pcd_save_acquisition(td, 'OpenMB_selftest', S);
+    rundir = pcd_save_acquisition(td, 'Feedback_selftest', S);
     raw = fullfile(rundir, 'raw.mat');
     fails = fails + expect(isfolder(rundir), '返回值是本次目录');
     fails = fails + expect(isfile(raw), '目录里有 raw.mat');
@@ -128,12 +128,12 @@ try
     S.n_good = 3;
     S.txmat = [S.txmat; tx];
     S.datamat = [S.datamat; pcd];
-    same = pcd_save_acquisition(td, 'OpenMB_selftest', S, struct('plots', false, 'rundir', rundir));
+    same = pcd_save_acquisition(td, 'Feedback_selftest', S, struct('plots', false, 'rundir', rundir));
     fails = fails + expect(strcmp(same, rundir), '中途备份复用同一目录');
     L2 = load(raw);
     fails = fails + expect(isfield(L2, 'n_good') && L2.n_good == 3, '中途备份覆盖 raw.mat');
     oldflat = 'data/OpenMB_ID_20260909_212548move-success.mat';
-    fails = fails + expect(~contains(rundir, 'fft_OpenMB_'), '不写到事后分析用的 fft_OpenMB_* 目录');
+    fails = fails + expect(~contains(rundir, 'fft_Feedback_'), '不写到事后分析用的 fft_Feedback_* 目录');
     if isfile(oldflat)
         fails = fails + expect(isfile(oldflat), '不改动旧扁平 *_run_*.mat');
     end
@@ -160,7 +160,7 @@ p9990 = pcd_fus_params(struct('freq_mhz', 1.5, 'volt_mVpp', 50, 'prf_hz', 2, ...
 fails = fails + expect(p9990.n_cycle == 9990, 'fus_params 9990 周期不被假 40 MSa/s 窗截断');
 fails = fails + expect(abs(p9990.amp_gain - 40) < 1e-12, '功放增益默认 40');
 fails = fails + expect(abs(p9990.v_load_Vpp - 2) < 1e-12, '50 mVpp ×40 → 2 Vpp');
-Psave = pcd_save_params('open_mb', struct('freq_mhz', 1.5, 'volt_mVpp', 100, ...
+Psave = pcd_save_params('feedback', struct('freq_mhz', 1.5, 'volt_mVpp', 100, ...
     'amp_gain', 40, 'prf_hz', 5, 'n_cycle', 3000, 'npts', 4096));
 fails = fails + expect(isfield(Psave, 'cav_pct') && abs(Psave.cav_pct - 1) < 1e-9, ...
     'save_params 含 cav_pct = 1');

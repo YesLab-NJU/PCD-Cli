@@ -1,12 +1,13 @@
-function result = pcd_run_experiment(mode, ui)
-%PCD_RUN_EXPERIMENT
-%  'before'  阶段2：无微泡，猝发，CH1+CH2
-%  'open_mb' 阶段3：有微泡开环（输液泵已在跑，不等待注射）
-%  'feedback'/'during' 阶段4：基线 + 闭环（同样假定泵已在输液）
-%  文献映射（Chien BME Front 2022）：2=PCDcontrol/NoMB；假超声dummy在4基线（有微泡、~18 mVpp/0.2 MPa），不是2；本文无开环治疗组，3为实验室对照。
-%  阶段4默认控 2f±20 kHz 窗求和（Fig.6 蓝线，3 MHz 不是 4.5）；峰/底可由参数指定。
+function result = pcd_run_experiment(ui)
+%PCD_RUN_EXPERIMENT 成品闭环实验：假超声基线 + 2f 反馈调压，数据完整落盘。
+%
+% 1) 先用 base_mVpp 打假超声采 15 s 基线，取 SC0；
+% 2) 再按 target_db / ic_limit_db 逐帧调 DG2052 电压，直到墙钟 duration_s 到点。
+% 默认控制量是 2f±20 kHz 窗求和（Fig.6 蓝线，3 MHz 不是 4.5）；
+% 峰/底可由参数指定。停止只看墙钟，不看发生器发数。
 % ui 为输出适配层（命令行实现见 pcd_cli，约定接口见 pcd_adapter_check）；
 % 本函数与输出方式无关，采集数据始终完整落盘。
+global pcd_abort fgen
 global pcd_abort fgen
 ui = pcd_adapter_check(ui);
 cfg = rigol_instr_config();
@@ -17,33 +18,19 @@ outdir = ui.outdir();
 pcd_abort = false;
 token = pcd_visa('token');
 
-mode = lower(char(mode));
 L = pcd_scope_labels();
-if L.manual && any(strcmp(mode, {'during', 'feedback'}))
+if L.manual
     error('pcd:awg:manual', ...
-        '手动信号源不做闭环。请在发生器上自己调电压，用「3 开环」只采集。');
+        '手动信号源不做闭环：请把 rigol_config.ini 的 awg_mode 改成 computer。');
 end
 scope = pcd_visa('scope');
-if L.manual
-    fgen = [];
-    ui.status('手动信号源：请先在发生器上设好频率、电压并打开输出。电脑只采示波器。');
-else
-    fgen = pcd_visa('fgen');
-end
+fgen = pcd_visa('fgen');
 started_at = datestr(now, 'yyyy-mm-ddTHH:MM:SS');
-% 开环 2/3 用「超声参数」电压。Max V 只限制闭环 4，不要拿来截断开环。
-if any(strcmp(mode, {'during', 'feedback'}))
-    v_out = min(p.volt_mVpp, p.max_mVpp);
-    % 假超声常低于治疗电压。触发必须按「马上要打的那档」算，否则 CH1 到不了
-    % 触发电平，:SINGle 一直等，界面就停在假超声 0/25。
-    base_v = min(p.max_mVpp, max(1, p.base_mVpp));
-    v_first = base_v;
-else
-    v_out = p.volt_mVpp;
-    base_v = v_out;
-    v_first = v_out;
-end
-% 触发电平必须低于实际回读峰值（约 Vpp/2）。
+% 闭环起始电压：治疗电压受 max_mVpp 约束；假超声档从 base_mVpp 起。
+v_out = min(p.volt_mVpp, p.max_mVpp);
+base_v = min(p.max_mVpp, max(1, p.base_mVpp));
+v_first = base_v;
+% 触发电平必须低于实际回读峰值% 触发电平必须低于实际回读峰值（约 Vpp/2）。
 % 触发改接到发生器后面板（另一路）时，电平是 TTL，不用这套毫伏。
 vpp_v = max(v_first, 1) / 1000;
 trig = trig_from_mVpp(v_first);
@@ -71,15 +58,11 @@ else
 end
 % CH1 若接在功放前，回读仍是发生器 mVpp，不能当作声压。
 if isfinite(p.amp_gain) && p.amp_gain >= 40
-    v_hint = v_out;
-    if any(strcmp(mode, {'during', 'feedback'}))
-        v_hint = p.max_mVpp;
-    end
-    vload = (v_hint / 1000) * p.amp_gain;
-    fprintf('确认功放已开 ×%.4g    %.4g mVpp → 约 %.3g Vpp\n', p.amp_gain, v_hint, vload);
+    vload = (p.max_mVpp / 1000) * p.amp_gain;
+    fprintf('确认功放已开 ×%.4g    上限 %.4g mVpp → 约 %.3g Vpp\n', p.amp_gain, p.max_mVpp, vload);
 end
 
-ui.clearTrend();
+ui.clearTrend();ui.clearTrend();
 
 timeout_s = min(3.0, max(0.9, 3.5 * p.period_s));
 % 分析长度 acq_n = 这一发本身的点数，由 rigol_dho814_capture_geometry 一次定死
@@ -91,7 +74,7 @@ if isfield(info, 'geom_ok') && info.geom_ok && isfinite(info.acq_n) && info.acq_
     acq_n = round(info.acq_n);
     n_req = acq_n;
 elseif isfinite(info.realFs) && info.realFs > 0 && burst_s > 0
-    % 没有几何信息（CW 调试 / 单次）时沿用旧口径
+    % 没有几何信息时沿用按猝发长度估算的旧口径
     n_req = max(256, round(burst_s * info.realFs));
     acq_n = n_req;
 end
@@ -155,19 +138,20 @@ sc_hi = NaN;
 sc_lo = NaN;
 
 try
-    if any(strcmp(mode, {'during', 'feedback'}))
         prefix = ['Sonication_' sanitize_id(p.studyID)];
-        ui.status(sprintf('4 闭环  目标 %.1f dB  IC 上限 %.1f dB', p.target_db, p.ic_limit_db));
-        fprintf('4 闭环  target_db=%.4g  IC上限 %.4g dB  ctrl=%s\n', p.target_db, p.ic_limit_db, metric);
+        ui.status(sprintf('闭环实验  目标 %.1f dB  IC 上限 %.1f dB', p.target_db, p.ic_limit_db));
+        fprintf('闭环实验  target_db=%.4g  IC上限 %.4g dB  ctrl=%s\n', p.target_db, p.ic_limit_db, metric);
         % 文献 BaselineDuration = 5 s、PRF 2 Hz，5 秒里大约 10 发都进基线。
         % 这台示波器 USB 大约 1 秒一帧，第一帧还只定量程、不入库。
         % 15 秒大约能留下 10 帧做中位数，接近他们的 10 发，又不会占掉小鼠那两三分钟。
-        % 假超声电压界面可调（base_mVpp）。文献 18 mVpp 是他们探头的 0.2 MPa。
+        % 假超声电压由 --base 设置。文献 18 mVpp 是他们探头的 0.2 MPa。
         dummy_s = 15;
         t_us = start_burst(fgen, p, base_v);
         cd_push();
         phase_limit_s = dummy_s;
-        run_loop(inf, base_v, false, sprintf('4 假超声基线 %.4g mVpp', base_v));
+        % 基线阶段 do_fb=false：同一套采集循环，但只定量程、不调压。
+        % 这是闭环自身的一部分（后面要用基线算 SC0），不能删。
+        run_loop(inf, base_v, false, sprintf('假超声基线 %.4g mVpp', base_v));
         phase_limit_s = inf;
         if pcd_abort
             cd_off();
@@ -202,22 +186,8 @@ try
         sc_hi = sc0 * (10^((p.target_db + 0.4) / 10));
         sc_lo = sc0 * (10^((p.target_db - 0.4) / 10));
         % 假超声结束后从基线电压往上涨，不要跳到治疗电压再 +1 mVpp/帧。
-        % USB 大约 1 秒一帧，+1 的话 500→1500 要十几分钟。步进界面可调。
-        % 闭环不再按 n_expect 停：USB ~1 帧/s，PRF 5 Hz 时发生器打的发数远多于采到的帧。
-        % 停表只看墙钟（含假超声已消耗的时间、PRF 空档）。
-        run_loop(inf, base_v, true, ...
-            '4 闭环 Feedback', sc_tgt, sc_hi, sc_lo, p.max_mVpp);
-    elseif strcmp(mode, 'open_mb')
-        prefix = ['OpenMB_' sanitize_id(p.studyID)];
-        t_us = start_burst(fgen, p, v_out);
-        cd_push();
-        run_loop(inf, v_out, false, '3 有微泡开环');
-    else
-        prefix = ['NoMB_' sanitize_id(p.studyID)];
-        t_us = start_burst(fgen, p, v_out);
-        cd_push();
-        run_loop(inf, v_out, false, '2 无微泡 CH2');
-    end
+        % USB 大约 1 秒一帧，步进由 --step 调整；停表只看墙钟。
+        run_loop(inf, base_v, true, '闭环 Feedback', sc_tgt, sc_hi, sc_lo, p.max_mVpp);
 catch err
     pcd_visa('rf_off_if', token);
     cd_off();
@@ -246,7 +216,7 @@ result = save_now();
         result.n_pulse = n_good;
         msg = sprintf('已保存  %d 帧有效  墙钟 %.0f s  %s', n_good, us_total, save_path);
         % USB ~1 帧/s，不能用 n_expect（= duration×PRF，发生器发数）当「采够了」。
-        if n_good < max(8, round(0.3 * us_total)) && ~strcmp(mode, 'aborted')
+        if n_good < max(8, round(0.3 * us_total))
             msg = ['【帧数不足，勿当完整实验】  ' msg];
         end
         ui.status(msg);
@@ -310,7 +280,7 @@ result = save_now();
         S.wf_yinc = info.wf_yinc;
         % 当时设置的完整快照（新增字段，不改上面旧名）。2/3/4 都走这里。
         % 分析图在 pcd_save_acquisition 结束时画一次，不在每发脉冲。
-        S.params = pcd_save_params(kind_of(mode), param_src());
+        S.params = pcd_save_params('feedback', param_src());
         S.n_dummy = n_dummy;
         S.sc0 = sc0;                 % 闭环所用度量的假超声基线
         S.sc0_peak = sc0_pk;
@@ -725,33 +695,32 @@ result = save_now();
     end
 
     function push_trend(k, ctrl, sc, ic, volt)
-        % 实时 SC：10 log10(控制量 / 假超声)，与 Fig.6 / 黄带同一套。开环仍画窗求和。
-        is_fb = any(strcmp(mode, {'during', 'feedback'}));
-        if is_fb
-            ref = sc0;
-            if ~(isfinite(ref) && ref > 0) && k >= 1
-                if use_sum
-                    ref = median(SCrec(1:k), 'omitnan');
-                else
-                    ref = median(PKrec(1:k), 'omitnan');
-                end
-            end
-            icref = ic0;
-            if ~(isfinite(icref) && icref > 0) && k >= 1
-                icref = mean(ICrec(1:k), 'omitnan');
-            end
-            if isfinite(ref) && ref > 0
-                sc_tr = 10 * log10(max(ctrl, realmin) / ref);
-                if isfinite(icref) && icref > 0
-                    ic_tr = 10 * log10(max(ic, realmin) / icref);
-                else
-                    ic_tr = ic;
-                end
-                ui.trend(k, sc_tr, ic_tr, volt, max(30, k + 12), max(volt * 1.5, 40));
-                return;
+        % 实时 SC：10 log10(控制量 / 假超声)，与 Fig.6 / 参考带同一套。
+        % 基线阶段 sc0 还没算出，用已采帧的中位数顶上。
+        ref = sc0;
+        if ~(isfinite(ref) && ref > 0) && k >= 1
+            if use_sum
+                ref = median(SCrec(1:k), 'omitnan');
+            else
+                ref = median(PKrec(1:k), 'omitnan');
             end
         end
-        ui.trend(k, sc, ic, volt, max(30, k + 12), max(volt * 1.5, 40));
+        icref = ic0;
+        if ~(isfinite(icref) && icref > 0) && k >= 1
+            icref = mean(ICrec(1:k), 'omitnan');
+        end
+        if isfinite(ref) && ref > 0
+            sc_tr = 10 * log10(max(ctrl, realmin) / ref);
+            if isfinite(icref) && icref > 0
+                ic_tr = 10 * log10(max(ic, realmin) / icref);
+            else
+                ic_tr = ic;
+            end
+        else
+            sc_tr = sc;
+            ic_tr = ic;
+        end
+        ui.trend(k, sc_tr, ic_tr, volt, max(30, k + 12), max(volt * 1.5, 40));
     end
 
     function s = remain_us()
@@ -792,7 +761,7 @@ result = save_now();
     end
 
     function show_live(yTx, yPcd, fs, skip_tx_fft)
-        % 未入库的屏也上图，避免触发/削顶时空转、网页一直停在上一实验。
+        % 未入库的帧也输出，避免触发/削顶时空转时输出一直停在上一实验。
         if ~(isfinite(fs) && fs > 0)
             fs = 40e6;
         end
@@ -814,12 +783,6 @@ end
 function t0 = start_burst(fgen, p, volt)
 %START_BURST 下发猝发并开射频。返回墙钟 tic：倒计时从 OUTPUT ON 这一刻起
 % （假超声也是超声）。pause 只为等第一发进示波器，不计入「还没开始」。
-% 手动信号源已经在面板上打开：这里不下发任何指令。
-if pcd_scope_labels().manual
-    t0 = tic;
-    pause(0.2);
-    return;
-end
 cfg = rigol_instr_config();
 rigol_dg2052_apply_burst(fgen, cfg.awg_channel, p.freq_mhz, volt, 0, p.n_cycle, p.period_s);
 rigol_dg2052_output_set(fgen, true);
@@ -979,17 +942,6 @@ floor_v = max(0.002, 0.10 * volt_mVpp / 1000);
 tf = swing > 0.2 * max(volt_mVpp / 1000, 0.02) || acrms > floor_v;
 if tf && numel(chPcd) ~= numel(chTx)
     tf = false;
-end
-end
-
-function k = kind_of(mode)
-switch lower(char(mode))
-    case {'during', 'feedback'}
-        k = 'feedback';
-    case 'open_mb'
-        k = 'open_mb';
-    otherwise
-        k = 'nomb';
 end
 end
 

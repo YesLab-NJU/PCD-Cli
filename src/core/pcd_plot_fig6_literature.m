@@ -28,7 +28,7 @@ pcd = as_rows(first_of(S, {'datamat', 'chA', 'chPcd'}));
 fs = num_of(S, {'realFs'});
 f0 = num_of(S, {'freq_mhz', 'freq_MHz'});
 if ~isfinite(f0) && isfield(S, 'params') && isstruct(S.params)
-    f0 = num_of(S.params, {'freq_mhz', 'dbg_freq'});
+    f0 = num_of(S.params, {'freq_mhz'});
 end
 if ~isfinite(fs) && isfield(S, 'params') && isstruct(S.params)
     fs = num_of(S.params, {'realFs', 'fs_target'});

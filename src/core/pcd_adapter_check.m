@@ -8,7 +8,6 @@ function ui = pcd_adapter_check(ui)
 %
 %   ui.params()                             读 FUS 参数（已校验）
 %   ui.raw()                                读原始参数字典
-%   [f, v] = ui.debugfv()                   采集频率 / 电压（非法时为 NaN）
 %   ui.outdir()                             本次保存目录
 %   ui.waveform(y, fs, f0, name, opts)      时域/频谱输出；opts.ch='tx'|'pcd'
 %                                           分流两路（第 5 个参数可省略）
@@ -17,8 +16,8 @@ function ui = pcd_adapter_check(ui)
 %   ui.status(s)                            输出一行状态
 %   ui.countdown(remain_s, total_s)         墙钟倒计时（NaN 则关掉）
 %
-% 调用方：pcd_run_experiment / pcd_oneshot。
-need = {'params', 'raw', 'debugfv', 'outdir', ...
+% 调用方：pcd_run_experiment。
+need = {'params', 'raw', 'outdir', ...
     'waveform', 'trend', 'clearTrend', 'status', 'countdown'};
 
 bad = '';

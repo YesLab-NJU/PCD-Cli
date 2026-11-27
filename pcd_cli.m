@@ -16,12 +16,8 @@ function pcd_cli(varargin)
 %   pcd_cli config --auto
 %       扫描本机 VISA 资源，自动识别 DHO814 / DG2052 并保存地址。
 %
-%   pcd_cli oneshot --freq 1.5 --volt 100 --prf 100 --ncycle 1000 --npts 100000
-%       开环发一帧、收一帧，写 raw.mat 与分析图（不做闭环）。
-%
-%   pcd_cli run --mode feedback --freq 1.5 --volt 100 --prf 100 --duration 30
-%       闭环实验。mode 可选：before（无微泡）、open_mb（有微泡开环）、
-%       feedback/during（基线 + 闭环）。闭环时还会用到下列参数：
+%   pcd_cli run --freq 1.5 --volt 100 --prf 100 --duration 30
+%       成品闭环实验：假超声基线 + 2f 反馈调压。下列参数按需给出：
 %         --base 100 --max 120 --step 5      假超声电压、闭环上限、每次调压步长 (mVpp)
 %         --target 2 --iclimit 1            SC 目标 dB 与 IC 上限 dB
 %         --ctrl 2f_window_sum              控制量：2f 窗求和 / 峰 / 底
@@ -54,11 +50,11 @@ switch cmd
         pcd_selftest_acquisition();
     case 'config'
         cli_config(args);
-    case {'oneshot', 'run'}
-        cli_acquire(cmd, args);
+    case 'run'
+        cli_acquire(args);
     otherwise
         error('pcd:cli:cmd', ...
-            '未知子命令 "%s"。可用：selftest / config / oneshot / run / help。', cmd);
+            '未知子命令 "%s"。可用：selftest / config / run / help。', cmd);
 end
 end
 
@@ -99,23 +95,15 @@ end
 error('pcd:cli:config', 'config 只支持 --show / --auto / --file。');
 end
 
-function cli_acquire(cmd, args)
+function cli_acquire(args)
 %CLI_ACQUIRE 解析参数 -> 生成适配层 -> 加锁 -> 调用算法层。
 opt   = parse_args(args);
 raw   = raw_from(opt);
 ui    = make_adapter(raw);
 lock  = cli_lock();                 %#ok<NASGU> % 变量必须留到函数结束，onCleanup 才会释放锁
 
-if strcmp(cmd, 'oneshot')
-    pcd_oneshot(ui);                % 单次采集，同样写 raw.mat + 分析图
-else
-    mode = 'feedback';
-    if isfield(opt, 'mode')
-        mode = char(string(opt.mode));
-    end
-    result = pcd_run_experiment(mode, ui);
-    fprintf('[PCD] 完成：有效 %d 帧，目录 %s\n', result.n_pulse, result.file);
-end
+result = pcd_run_experiment(ui);
+fprintf('[PCD] 完成：有效 %d 帧，目录 %s\n', result.n_pulse, result.file);
 end
 
 function opt = parse_args(args)
@@ -152,7 +140,6 @@ end
 function k = canon_key(k)
 %CANON_KEY 别名 -> pcd_fus_params / 适配层认识的字段名。
 switch k
-    case {'mode'},                         k = 'mode';
     case {'out','dir','outdir','directory'}, k = 'directory';
     case {'study','studyid'},              k = 'studyID';
     case {'freq','f','freqmhz'},           k = 'freq_mhz';
@@ -170,8 +157,6 @@ switch k
     case {'gain','ampgain'},               k = 'amp_gain';
     case {'mb','mbloads'},                 k = 'mb_load_s';
     case {'ctrl','ctrlmetric'},            k = 'ctrl_metric';
-    case {'dbgfreq'},                      k = 'dbg_freq';
-    case {'dbgvolt'},                      k = 'dbg_volt';
     otherwise
         error('pcd:cli:arg', ...
             '未知参数 --%s。请查 pcd_cli 的帮助（直接运行 pcd_cli）。', k);
@@ -183,7 +168,7 @@ function raw = raw_from(opt)
 raw = struct();
 numKeys = {'freq_mhz','volt_mVpp','prf_hz','duration_s','n_cycle','cav_pct', ...
     'npts','target_db','ic_limit_db','max_mVpp','base_mVpp','vstep_mVpp', ...
-    'amp_gain','mb_load_s','dbg_freq','dbg_volt'};
+    'amp_gain','mb_load_s'};
 for ii = 1:numel(numKeys)
     k = numKeys{ii};
     if ~isfield(opt, k)
@@ -204,14 +189,6 @@ for ii = 1:numel(strKeys)
     end
 end
 
-% 单次采集的频/压：优先用 --dbgfreq/--dbgvolt，没给就沿用正式实验参数。
-% 缺失时保留 NaN，由 pcd_oneshot 明确报错，不在这里兜底。
-if ~isfield(raw, 'dbg_freq') && isfield(raw, 'freq_mhz')
-    raw.dbg_freq = raw.freq_mhz;
-end
-if ~isfield(raw, 'dbg_volt') && isfield(raw, 'volt_mVpp')
-    raw.dbg_volt = raw.volt_mVpp;
-end
 end
 
 function ui = make_adapter(raw)
@@ -220,31 +197,12 @@ function ui = make_adapter(raw)
 ui = struct( ...
     'params',     @() pcd_fus_params(raw), ...
     'raw',        @() raw, ...
-    'debugfv',    @() cli_debugfv(raw), ...
     'outdir',     @() cli_outdir(raw), ...
     'waveform',   @(varargin) [], ...
     'trend',      @(varargin) [], ...
     'clearTrend', @() [], ...
     'status',     @(s) fprintf('[PCD] %s\n', char(string(s))), ...
     'countdown',  @(varargin) []);
-end
-
-function [f, v] = cli_debugfv(raw)
-%CLI_DEBUGFV 读取单次采集的频/压；非法值返回 NaN，由调用方拒绝执行。
-f = num_or_nan(raw, 'dbg_freq');
-v = num_or_nan(raw, 'dbg_volt');
-if isnan(f), f = num_or_nan(raw, 'freq_mhz'); end
-if isnan(v), v = num_or_nan(raw, 'volt_mVpp'); end
-end
-
-function v = num_or_nan(S, k)
-v = NaN;
-if isstruct(S) && isfield(S, k)
-    x = S.(k);
-    if isnumeric(x) && isscalar(x) && isfinite(x)
-        v = double(x);
-    end
-end
 end
 
 function d = cli_outdir(raw)

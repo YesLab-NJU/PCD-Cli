@@ -1,10 +1,10 @@
 function P = pcd_save_params(kind, src)
-%PCD_SAVE_PARAMS 采集存盘用的参数快照（2/3/4/oneshot/debug 同一套字段）。
+%PCD_SAVE_PARAMS 闭环采集存盘用的参数快照（唯一一套字段）。
 %
 %   P = pcd_save_params(kind, src)
 %
-% kind  'nomb' | 'open_mb' | 'feedback' | 'oneshot' | 'debug'
-% src   调用方手头的实际生效值。缺的键从 src.raw（界面原始字典）补，再缺则 NaN / ''。
+% kind  固定为 'feedback'；保留字段以兼容旧数据
+% src   调用方手头的实际生效值。缺的键从 src.raw（原始参数字典）补，再缺则 NaN / ''。
 %
 % 本结构作为 .mat 的新增字段 params 写入，不改顶层旧名
 % （freq_MHz、BurstCount、volt_mVpp 等）。旧加载脚本继续读顶层；
@@ -23,18 +23,13 @@ cfg = rigol_instr_config();
 
 P = struct();
 P.kind = kind;
-% debug 走 CW；2/3/4/oneshot 走猝发。允许调用方覆盖（src.drive）。
-if strcmp(kind, 'debug')
-    P.drive = pickstr(src, 'drive', 'cw');
-else
-    P.drive = pickstr(src, 'drive', 'burst');
-end
+% 成品闭环固定走猝发；允许调用方覆盖（src.drive）。
+P.drive = pickstr(src, 'drive', 'burst');
 P.started_at = pickstr(src, 'started_at', '');
 P.saved_at = datestr(now, 'yyyy-mm-ddTHH:MM:SS');
 P.studyID = pickstr(src, 'studyID', pickstr(raw, 'studyID', ''));
 
-% —— 界面「超声参数」（2/3/4 共用）。oneshot/debug 不要用采集框覆盖这两项，
-%     采集框走 dbg_*；真正下发到 AWG 的幅度走 volt_out_mVpp。
+% —— 超声参数。真正下发到 AWG 的幅度走 volt_out_mVpp。
 P.freq_mhz = pickn(src, 'freq_mhz', raw, 'freq_mhz');
 P.volt_mVpp = pickn(src, 'volt_mVpp', raw, 'volt_mVpp');
 P.volt_out_mVpp = pickn(src, 'volt_out_mVpp');
@@ -66,7 +61,7 @@ P.duration_s = pickn(src, 'duration_s', raw, 'duration_s');
 P.npts = pickn(src, 'npts', raw, 'npts');
 P.fs_target = pickn(src, 'fs_target');
 if ~isfinite(P.fs_target)
-    P.fs_target = 40e6;   % 与 pcd_fus_params 一致，界面没有这项
+    P.fs_target = 40e6;   % 与 pcd_fus_params 一致，命令行不暴露这项
 end
 P.realFs = pickn(src, 'realFs');
 P.period_s = pickn(src, 'period_s');
@@ -88,10 +83,6 @@ P.ic0 = pickn(src, 'ic0');
 P.ctrl_metric = pickstr(src, 'ctrl_metric', '');
 P.sc_harm = pickstr(src, 'sc_harm', '2f');
 
-% —— 调试页采集框（oneshot / 连续调试用它驱动 AWG；正式实验只作当时界面留档）
-P.dbg_freq = pickn(src, 'dbg_freq', raw, 'dbg_freq');
-P.dbg_volt = pickn(src, 'dbg_volt', raw, 'dbg_volt');
-
 % —— 影响波形的仪器设置（通道、50 Ω 负载、WORD/RAW、量程格数）
 P.awg_channel = pickn(src, 'awg_channel', cfg, 'awg_channel');
 % 回读镜像通道（0 = 不镜像）。存档必须记下来：回读幅度的绝对值取决于镜像通道接的
@@ -111,14 +102,7 @@ P.tx_scale_vdiv = pickn(src, 'tx_scale_vdiv');
 P.scope_vdiv = pickn(src, 'scope_vdiv', cfg, 'scope_vdiv');
 P.harmonic_bandwidth_hz = pickn(src, 'harmonic_bandwidth_hz', cfg, 'harmonic_bandwidth_hz');
 P.trig_v = pickn(src, 'trig_v');
-P.sweep = pickstr(src, 'sweep', '');
-if isempty(P.sweep)
-    if strcmp(kind, 'debug')
-        P.sweep = 'AUTO';
-    else
-        P.sweep = 'SINGle';
-    end
-end
+P.sweep = pickstr(src, 'sweep', 'SINGle');
 end
 
 function v = pickn(varargin)
